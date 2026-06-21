@@ -1,0 +1,909 @@
+{
+  "info": {
+    "_postman_id": "ecommerce-fastapi-collection",
+    "name": "FastAPI Ecommerce Backend",
+    "description": "Complete API collection for the FastAPI Ecommerce Backend.\n\n**Setup**\n1. Import this collection and the included `FastAPI-Ecommerce - Local` environment.\n2. Select the environment in the top-right.\n3. The `{{API}}` variable defaults to `http://localhost:8000`.\n4. Run `Auth > Login` (with the seeded customer credentials) — its test script saves `access_token` and `refresh_token` into the environment automatically. Run `Auth > Login (Admin)` for admin endpoints.\n5. All subsequent requests use those tokens via the `Authorization` header.\n\n**Folders mirror the modules**: auth, users, categories, products, cart, coupons, wishlist, shipping, orders, payments, reviews, inventory (admin), uploads (admin), admin (dashboards), health.\n\n**Seeded credentials**\n- Admin: `admin@shop.local` / `admin123`\n- Customer: `alice@example.com` / `password`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "description": "Liveness check. No auth required.",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/health", "host": ["{{API}}"], "path": ["health"] },
+            "description": "Returns `{status: 'ok', app, env}`. Use to verify the API is up before importing other requests."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "description": "Registration, login, refresh, and logout. Uses JWT (access + refresh) with rotation and revocation. Login and refresh requests automatically populate `{{access_token}}` and `{{refresh_token}}` via the test script.",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"newcustomer@example.com\",\n  \"password\": \"secret123\",\n  \"full_name\": \"New Customer\"\n}"
+            },
+            "url": { "raw": "{{API}}/auth/register", "host": ["{{API}}"], "path": ["auth", "register"] },
+            "description": "Create a new customer account. Returns the created user (without tokens — call `Login` next).\n\n**Errors**: 409 if the email is already registered, 422 for validation issues."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.environment.set('access_token', json.access_token);",
+                  "  pm.environment.set('refresh_token', json.refresh_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "alice@example.com", "type": "text" },
+                { "key": "password", "value": "password", "type": "text" }
+              ]
+            },
+            "url": { "raw": "{{API}}/auth/login", "host": ["{{API}}"], "path": ["auth", "login"] },
+            "description": "OAuth2 password-flow login (form-urlencoded). Returns `{access_token, refresh_token, token_type}`.\n\nThe test script saves both tokens into the active environment so other requests can use them immediately."
+          }
+        },
+        {
+          "name": "Login (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.environment.set('admin_access_token', json.access_token);",
+                  "  pm.environment.set('admin_refresh_token', json.refresh_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "admin@shop.local", "type": "text" },
+                { "key": "password", "value": "admin123", "type": "text" }
+              ]
+            },
+            "url": { "raw": "{{API}}/auth/login", "host": ["{{API}}"], "path": ["auth", "login"] },
+            "description": "Same endpoint as `Login`, but uses the seeded admin credentials. Saves tokens to `admin_access_token` / `admin_refresh_token`. All admin folders in this collection use the admin token."
+          }
+        },
+        {
+          "name": "Refresh tokens",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.environment.set('access_token', json.access_token);",
+                  "  pm.environment.set('refresh_token', json.refresh_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            },
+            "url": { "raw": "{{API}}/auth/refresh", "host": ["{{API}}"], "path": ["auth", "refresh"] },
+            "description": "Rotates the refresh token and returns a fresh access + refresh pair. The previous refresh token is revoked server-side, so repeated calls with the same token will fail."
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            },
+            "url": { "raw": "{{API}}/auth/logout", "host": ["{{API}}"], "path": ["auth", "logout"] },
+            "description": "Revokes the given refresh token. The corresponding access token remains valid until it expires (15 min by default) — for full revocation, use a short access-token lifetime."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "description": "Authenticated user profile and address-book endpoints. All routes require a customer or admin access token.",
+      "item": [
+        {
+          "name": "Get my profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/users/me", "host": ["{{API}}"], "path": ["users", "me"] },
+            "description": "Returns the authenticated user's profile."
+          }
+        },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Alice Updated\",\n  \"phone\": \"+49 30 1234567\"\n}"
+            },
+            "url": { "raw": "{{API}}/users/me", "host": ["{{API}}"], "path": ["users", "me"] },
+            "description": "Partial update of `full_name` and/or `phone`. Email and role are immutable here."
+          }
+        },
+        {
+          "name": "Change password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"password\",\n  \"new_password\": \"newSecret123\"\n}"
+            },
+            "url": { "raw": "{{API}}/users/me/change-password", "host": ["{{API}}"], "path": ["users", "me", "change-password"] },
+            "description": "Verifies `current_password` and replaces it with `new_password`. Returns 204."
+          }
+        },
+        {
+          "name": "List my addresses",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/users/me/addresses", "host": ["{{API}}"], "path": ["users", "me", "addresses"] },
+            "description": "All shipping addresses saved for the current user."
+          }
+        },
+        {
+          "name": "Add an address",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Home\",\n  \"line1\": \"123 Main Street\",\n  \"line2\": \"Apt 4B\",\n  \"city\": \"Berlin\",\n  \"state\": \"BE\",\n  \"postal_code\": \"10115\",\n  \"country\": \"DE\",\n  \"is_default\": true\n}"
+            },
+            "url": { "raw": "{{API}}/users/me/addresses", "host": ["{{API}}"], "path": ["users", "me", "addresses"] },
+            "description": "Adds a new address. Setting `is_default: true` clears the default on the previously-default address."
+          }
+        },
+        {
+          "name": "Update an address",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Hamburg\",\n  \"postal_code\": \"20095\"\n}"
+            },
+            "url": { "raw": "{{API}}/users/me/addresses/1", "host": ["{{API}}"], "path": ["users", "me", "addresses", "1"] },
+            "description": "Partial update. Replace `1` with the address ID."
+          }
+        },
+        {
+          "name": "Delete an address",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/users/me/addresses/1", "host": ["{{API}}"], "path": ["users", "me", "addresses", "1"] },
+            "description": "Removes the address. Returns 204."
+          }
+        },
+        {
+          "name": "Set default address",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{API}}/users/me/addresses/1/default", "host": ["{{API}}"], "path": ["users", "me", "addresses", "1", "default"] },
+            "description": "Makes the given address the default. Clears the default flag on any other address for this user."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Categories",
+      "description": "Public read endpoints (tree + slug lookup). See `Admin > Categories` for CRUD.",
+      "item": [
+        {
+          "name": "List categories (tree)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/categories", "host": ["{{API}}"], "path": ["categories"] },
+            "description": "Returns the full active category tree. Each node has a `children` array."
+          }
+        },
+        {
+          "name": "Get category by slug",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/categories/electronics", "host": ["{{API}}"], "path": ["categories", "electronics"] },
+            "description": "Fetch a single category by slug. Use this slug then call `/products?category_id=...` to fetch its products."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "description": "Public product listing and detail.",
+      "item": [
+        {
+          "name": "List products",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API}}/products?page=1&size=20&sort=created_at_desc",
+              "host": ["{{API}}"],
+              "path": ["products"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "20" },
+                { "key": "sort", "value": "created_at_desc", "description": "One of: created_at_desc | created_at_asc | price_asc | price_desc | rating_desc | name_asc" },
+                { "key": "category_id", "value": "1", "disabled": true },
+                { "key": "q", "value": "phone", "disabled": true, "description": "Free-text search on name/description (MySQL LIKE)." },
+                { "key": "min_price", "value": "10", "disabled": true },
+                { "key": "max_price", "value": "500", "disabled": true }
+              ]
+            },
+            "description": "Paginated product list. Optional filters (enable the disabled query params): `category_id`, `q`, `min_price`, `max_price`. Returns `{items, total, page, size, pages}`."
+          }
+        },
+        {
+          "name": "Get product by slug",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/products/aurora-phone-x", "host": ["{{API}}"], "path": ["products", "aurora-phone-x"] },
+            "description": "Full product detail including all variants and images."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cart",
+      "description": "Cart per authenticated user. Items hold the variant's price at the time of insertion (`unit_price_snapshot`).",
+      "item": [
+        {
+          "name": "Get my cart",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/cart", "host": ["{{API}}"], "path": ["cart"] },
+            "description": "Returns the user's cart (creates an empty one on first read). Includes per-line totals and subtotal."
+          }
+        },
+        {
+          "name": "Add cart item",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variant_id\": 1,\n  \"quantity\": 2\n}"
+            },
+            "url": { "raw": "{{API}}/cart/items", "host": ["{{API}}"], "path": ["cart", "items"] },
+            "description": "Adds (or increments) a variant in the cart. Validates current available stock; 409 if insufficient."
+          }
+        },
+        {
+          "name": "Update cart item quantity",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 3\n}" },
+            "url": { "raw": "{{API}}/cart/items/1", "host": ["{{API}}"], "path": ["cart", "items", "1"] },
+            "description": "Sets the quantity of an existing cart item. Stock-aware."
+          }
+        },
+        {
+          "name": "Remove cart item",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/cart/items/1", "host": ["{{API}}"], "path": ["cart", "items", "1"] },
+            "description": "Removes a single cart item."
+          }
+        },
+        {
+          "name": "Clear cart",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/cart", "host": ["{{API}}"], "path": ["cart"] },
+            "description": "Removes all items and detaches any coupon. The cart record itself stays."
+          }
+        },
+        {
+          "name": "Apply coupon",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"WELCOME10\"\n}" },
+            "url": { "raw": "{{API}}/cart/apply-coupon", "host": ["{{API}}"], "path": ["cart", "apply-coupon"] },
+            "description": "Attaches a coupon to the cart after validating it (date range, max uses, min subtotal). The discount is calculated at checkout."
+          }
+        },
+        {
+          "name": "Remove coupon",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/cart/coupon", "host": ["{{API}}"], "path": ["cart", "coupon"] },
+            "description": "Detaches any coupon currently on the cart."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Wishlist",
+      "description": "Per-user wishlist of products (not variants).",
+      "item": [
+        {
+          "name": "List wishlist",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/wishlist", "host": ["{{API}}"], "path": ["wishlist"] },
+            "description": "All wishlist items for the current user."
+          }
+        },
+        {
+          "name": "Add to wishlist",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{API}}/wishlist/1", "host": ["{{API}}"], "path": ["wishlist", "1"] },
+            "description": "Add a product by ID. 409 if it's already in the wishlist."
+          }
+        },
+        {
+          "name": "Remove from wishlist",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/wishlist/1", "host": ["{{API}}"], "path": ["wishlist", "1"] },
+            "description": "Remove a product by ID."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Shipping",
+      "description": "Shipping methods and live cart quote.",
+      "item": [
+        {
+          "name": "List shipping methods",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/shipping/methods", "host": ["{{API}}"], "path": ["shipping", "methods"] },
+            "description": "Active shipping methods. Seed gives you `standard` and `express`."
+          }
+        },
+        {
+          "name": "Quote shipping for my cart",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipping_method_id\": 1,\n  \"address\": {\n    \"line1\": \"123 Main St\",\n    \"city\": \"Berlin\",\n    \"state\": \"BE\",\n    \"postal_code\": \"10115\",\n    \"country\": \"DE\"\n  }\n}"
+            },
+            "url": { "raw": "{{API}}/shipping/quote", "host": ["{{API}}"], "path": ["shipping", "quote"] },
+            "description": "Returns `{subtotal, shipping_total, tax_total, grand_total}` based on the current cart, chosen method, and configured tax rate. Use this to show order totals on the checkout screen before posting `/checkout`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders & Checkout",
+      "description": "End-to-end checkout and order history for the current user.",
+      "item": [
+        {
+          "name": "Checkout (place order)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipping_method_id\": 1,\n  \"shipping_address\": {\n    \"line1\": \"123 Main St\",\n    \"city\": \"Berlin\",\n    \"state\": \"BE\",\n    \"postal_code\": \"10115\",\n    \"country\": \"DE\"\n  }\n}"
+            },
+            "url": { "raw": "{{API}}/checkout", "host": ["{{API}}"], "path": ["checkout"] },
+            "description": "Atomic checkout flow:\n1. Reserves stock for every cart item (SELECT FOR UPDATE).\n2. Validates the attached coupon (if any) and computes discount.\n3. Computes shipping + tax via the chosen method.\n4. Creates the Order (`pending`) and OrderItems.\n5. Calls the mock payment gateway.\n6. On success: commits the stock reservations, marks order `paid`, clears the cart, enqueues a confirmation email task. On failure: releases reservations, marks order `failed`, returns 402.\n\nReturns the full order on success."
+          }
+        },
+        {
+          "name": "List my orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API}}/orders?page=1&size=20",
+              "host": ["{{API}}"],
+              "path": ["orders"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "20" }
+              ]
+            },
+            "description": "Paginated order history for the current user, newest first."
+          }
+        },
+        {
+          "name": "Get my order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/orders/1", "host": ["{{API}}"], "path": ["orders", "1"] },
+            "description": "Single order with line items and the status-event timeline."
+          }
+        },
+        {
+          "name": "Cancel my order",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{API}}/orders/1/cancel", "host": ["{{API}}"], "path": ["orders", "1", "cancel"] },
+            "description": "Customer-initiated cancellation. Allowed only while status is `pending` or `paid` (not yet shipped). Returns 409 otherwise."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "description": "Mock payment provider. The webhook is a stub — kept for shape parity with real providers.",
+      "item": [
+        {
+          "name": "Payment webhook (stub)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"event\": \"payment.succeeded\",\n  \"provider_ref\": \"mock_abc123\"\n}" },
+            "url": { "raw": "{{API}}/payments/webhook", "host": ["{{API}}"], "path": ["payments", "webhook"] },
+            "description": "Returns 204. The mock provider never calls back; this endpoint exists so the surface matches a real Stripe/Razorpay integration if you swap providers later."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reviews",
+      "description": "Purchase-verified product reviews. Customers can review only products from a `delivered` order they own.",
+      "item": [
+        {
+          "name": "List reviews for a product",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/products/1/reviews", "host": ["{{API}}"], "path": ["products", "1", "reviews"] },
+            "description": "Approved reviews only. Sorted by newest first."
+          }
+        },
+        {
+          "name": "Create review",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"title\": \"Great phone\",\n  \"body\": \"Battery life is excellent and the camera is sharp.\"\n}"
+            },
+            "url": { "raw": "{{API}}/products/1/reviews", "host": ["{{API}}"], "path": ["products", "1", "reviews"] },
+            "description": "Create a review. Returns 400 if you haven't purchased and received the product, 409 if you already reviewed it. Triggers product rating recompute."
+          }
+        },
+        {
+          "name": "Update my review",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"rating\": 4,\n  \"body\": \"Updated body.\"\n}" },
+            "url": { "raw": "{{API}}/reviews/1", "host": ["{{API}}"], "path": ["reviews", "1"] },
+            "description": "Edits your own review. Triggers a product rating recompute."
+          }
+        },
+        {
+          "name": "Delete review",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/reviews/1", "host": ["{{API}}"], "path": ["reviews", "1"] },
+            "description": "Customers can delete their own review; admins can delete any. Triggers a product rating recompute."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Categories",
+      "description": "Admin CRUD for categories. Requires the admin token (run `Auth > Login (Admin)` first).",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Create category",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parent_id\": null,\n  \"name\": \"Gaming\",\n  \"slug\": \"gaming\",\n  \"description\": \"Consoles, controllers, and accessories.\",\n  \"sort_order\": 5,\n  \"is_active\": true\n}"
+            },
+            "url": { "raw": "{{API}}/admin/categories", "host": ["{{API}}"], "path": ["admin", "categories"] },
+            "description": "Creates a category. Set `parent_id` to nest under an existing one. Slug must be unique."
+          }
+        },
+        {
+          "name": "Update category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Gaming & Accessories\",\n  \"is_active\": true\n}" },
+            "url": { "raw": "{{API}}/admin/categories/1", "host": ["{{API}}"], "path": ["admin", "categories", "1"] },
+            "description": "Partial update. Cannot make a category its own parent."
+          }
+        },
+        {
+          "name": "Delete category",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/categories/1", "host": ["{{API}}"], "path": ["admin", "categories", "1"] },
+            "description": "Deletes the category. Products in it must be moved or removed first (FK is RESTRICT on products.category_id)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Products",
+      "description": "Admin CRUD for products, variants, and images.",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Create product",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 1,\n  \"name\": \"Test Product\",\n  \"slug\": \"test-product\",\n  \"description\": \"A demo product.\",\n  \"base_price\": \"49.99\",\n  \"is_active\": true\n}"
+            },
+            "url": { "raw": "{{API}}/admin/products", "host": ["{{API}}"], "path": ["admin", "products"] },
+            "description": "Creates a product (no variants/images yet — add them via the endpoints below)."
+          }
+        },
+        {
+          "name": "Update product",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"base_price\": \"54.99\",\n  \"is_active\": false\n}" },
+            "url": { "raw": "{{API}}/admin/products/1", "host": ["{{API}}"], "path": ["admin", "products", "1"] },
+            "description": "Partial update. Set `is_active: false` to hide a product from the public listing without deleting it."
+          }
+        },
+        {
+          "name": "Delete product",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/products/1", "host": ["{{API}}"], "path": ["admin", "products", "1"] },
+            "description": "Deletes the product. Variants and images cascade. Orders that reference it keep their snapshots (RESTRICT on order_items)."
+          }
+        },
+        {
+          "name": "Add variant",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"TST-RED-M\",\n  \"name\": \"Red / Medium\",\n  \"price\": \"49.99\",\n  \"attributes\": {\"color\": \"red\", \"size\": \"M\"},\n  \"initial_stock\": 25\n}"
+            },
+            "url": { "raw": "{{API}}/admin/products/1/variants", "host": ["{{API}}"], "path": ["admin", "products", "1", "variants"] },
+            "description": "Adds a variant and seeds its `stock_items` row with `initial_stock`."
+          }
+        },
+        {
+          "name": "Update variant",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"price\": \"52.00\"\n}" },
+            "url": { "raw": "{{API}}/admin/products/variants/1", "host": ["{{API}}"], "path": ["admin", "products", "variants", "1"] },
+            "description": "Partial update of a variant. SKU must remain unique."
+          }
+        },
+        {
+          "name": "Delete variant",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/products/variants/1", "host": ["{{API}}"], "path": ["admin", "products", "variants", "1"] },
+            "description": "Deletes a variant. Its `stock_items` row cascades."
+          }
+        },
+        {
+          "name": "Add image",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"/static/products/abc123.jpg\",\n  \"alt\": \"Front view\",\n  \"sort_order\": 0\n}"
+            },
+            "url": { "raw": "{{API}}/admin/products/1/images", "host": ["{{API}}"], "path": ["admin", "products", "1", "images"] },
+            "description": "Attaches an image URL to a product. Use `Uploads > Upload image` first to get a `/static/products/...` URL."
+          }
+        },
+        {
+          "name": "Delete image",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/products/images/1", "host": ["{{API}}"], "path": ["admin", "products", "images", "1"] },
+            "description": "Removes an image row. The physical file is not deleted."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Inventory",
+      "description": "Stock visibility and manual adjustment.",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "List stock",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/inventory", "host": ["{{API}}"], "path": ["admin", "inventory"] },
+            "description": "All stock_items rows: `on_hand`, `reserved`, last update."
+          }
+        },
+        {
+          "name": "Adjust stock for variant",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"on_hand\": 100,\n  \"note\": \"Restock — PO #5512\"\n}" },
+            "url": { "raw": "{{API}}/admin/inventory/1", "host": ["{{API}}"], "path": ["admin", "inventory", "1"] },
+            "description": "Sets `on_hand` to an absolute value. Reservations are not modified. Use for restocks and manual corrections."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Uploads",
+      "description": "File upload for product images.",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Upload image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": [], "description": "JPG/PNG/WEBP, max 5MB." }
+              ]
+            },
+            "url": { "raw": "{{API}}/uploads/images", "host": ["{{API}}"], "path": ["uploads", "images"] },
+            "description": "Saves the file under `uploads/products/{uuid}.{ext}` and returns its public URL (`/static/products/...`). Validates extension and magic bytes."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Coupons",
+      "description": "Coupon CRUD. Use `Cart > Apply coupon` to attach one to a cart.",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "List coupons",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/coupons", "host": ["{{API}}"], "path": ["admin", "coupons"] },
+            "description": "All coupons (active and inactive)."
+          }
+        },
+        {
+          "name": "Create coupon",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"SAVE15\",\n  \"type\": \"percent\",\n  \"value\": \"15\",\n  \"min_subtotal\": \"100\",\n  \"max_uses\": 500,\n  \"is_active\": true\n}"
+            },
+            "url": { "raw": "{{API}}/admin/coupons", "host": ["{{API}}"], "path": ["admin", "coupons"] },
+            "description": "Create a coupon. `type` is `percent` or `fixed`. `value` is the percentage (≤100) or fixed money amount."
+          }
+        },
+        {
+          "name": "Update coupon",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"is_active\": false\n}" },
+            "url": { "raw": "{{API}}/admin/coupons/1", "host": ["{{API}}"], "path": ["admin", "coupons", "1"] },
+            "description": "Partial update."
+          }
+        },
+        {
+          "name": "Delete coupon",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/coupons/1", "host": ["{{API}}"], "path": ["admin", "coupons", "1"] },
+            "description": "Permanently removes the coupon."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Orders",
+      "description": "Admin order list + status transitions.",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "List all orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API}}/admin/orders?page=1&size=20",
+              "host": ["{{API}}"],
+              "path": ["admin", "orders"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "20" },
+                { "key": "status", "value": "paid", "disabled": true, "description": "pending | paid | processing | shipped | delivered | cancelled | refunded | failed" }
+              ]
+            },
+            "description": "Paginated order list. Optional `status` filter."
+          }
+        },
+        {
+          "name": "Update order status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"processing\",\n  \"note\": \"Picked from warehouse\"\n}" },
+            "url": { "raw": "{{API}}/admin/orders/1/status", "host": ["{{API}}"], "path": ["admin", "orders", "1", "status"] },
+            "description": "Move an order along the lifecycle. Allowed transitions:\n- pending → paid|cancelled|failed\n- paid → processing|cancelled|refunded\n- processing → shipped|cancelled\n- shipped → delivered|refunded\n- delivered → refunded\n\nInvalid transitions return 409 with the allowed list."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Reviews",
+      "description": "Moderate user reviews.",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Approve review",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/reviews/1/approve", "host": ["{{API}}"], "path": ["admin", "reviews", "1", "approve"] },
+            "description": "Marks the review as approved (visible publicly) and recomputes the product's average rating."
+          }
+        },
+        {
+          "name": "Reject review",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/reviews/1/reject", "host": ["{{API}}"], "path": ["admin", "reviews", "1", "reject"] },
+            "description": "Marks the review as not approved (hidden) and recomputes the product's average rating."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Dashboard",
+      "description": "Aggregated reports for the admin console.",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_access_token}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Dashboard summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{API}}/admin/dashboard", "host": ["{{API}}"], "path": ["admin", "dashboard"] },
+            "description": "Returns sales totals for today / 7d / 30d, pending order count, new users in last 7d, and low-stock count."
+          }
+        },
+        {
+          "name": "Sales report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API}}/admin/reports/sales?from=2026-01-01T00:00:00&to=2026-12-31T23:59:59",
+              "host": ["{{API}}"],
+              "path": ["admin", "reports", "sales"],
+              "query": [
+                { "key": "from", "value": "2026-01-01T00:00:00" },
+                { "key": "to", "value": "2026-12-31T23:59:59" }
+              ]
+            },
+            "description": "Sum of `grand_total` and order count for orders in the date range whose status is paid/processing/shipped/delivered."
+          }
+        },
+        {
+          "name": "Low-stock report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API}}/admin/reports/low-stock?threshold=5",
+              "host": ["{{API}}"],
+              "path": ["admin", "reports", "low-stock"],
+              "query": [
+                { "key": "threshold", "value": "5", "description": "Available = on_hand - reserved. Returns rows below this." }
+              ]
+            },
+            "description": "Variants whose available stock (on_hand - reserved) is below `threshold`."
+          }
+        }
+      ]
+    }
+  ]
+}
